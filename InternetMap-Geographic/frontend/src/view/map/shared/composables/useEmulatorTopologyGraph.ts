@@ -50,7 +50,10 @@ function createAsSummary(nodes: EmulatorNode[]) {
     summary.routers += 1
     counts.set(asn, summary)
   })
-  return Array.from(counts.values()).sort((left, right) => Number(left.asn) - Number(right.asn))
+  return Array.from(counts.values()).sort((left, right) => {
+    if (right.routers !== left.routers) return right.routers - left.routers
+    return Number(left.asn) - Number(right.asn)
+  })
 }
 
 function createAsDetails(nodes: EmulatorNode[]) {
