@@ -1,4 +1,5 @@
 import type { EmulatorNetwork, EmulatorNode } from '@/utils/types'
+import { isTransitRouterNode } from '@/view/map/shared/services/topologyNodeRules'
 import type { GlobeEdge, GlobeGraph, GlobeNode } from '@/view/map/shared/services/globeGraph'
 
 export type EmulatorTopologyVisibleTypes = {
@@ -11,6 +12,7 @@ export type EmulatorTopologyVisibleTypes = {
 export type EmulatorTopologyGraphOptions = {
   visibleTypes: EmulatorTopologyVisibleTypes
   keyword: string
+  collapseTwoLinkNetworks?: boolean
   selectedAsns?: string[]
   selectedIxNames?: string[]
 }
@@ -23,6 +25,12 @@ export type EmulatorTopologyStats = {
   hosts: number
   renderedNodes: number
   renderedLinks: number
+  renderedNodeCounts?: {
+    ix: number
+    routers: number
+    networks: number
+    hosts: number
+  }
 }
 
 type GeoPoint = {
@@ -183,7 +191,7 @@ function getContainerType(node: EmulatorNode): TopologyContainer['type'] {
 }
 
 function isTransitRouterContainer(container: TopologyContainer) {
-  return container.type === 'router' && /^r\d+$/i.test(container.raw.meta?.emulatorInfo?.name ?? container.label)
+  return container.type === 'router' && isTransitRouterNode(container.raw)
 }
 
 function isIxContainer(container: TopologyContainer) {
@@ -355,22 +363,33 @@ function resolveNetworkPoints(networks: TopologyNetwork[], containers: TopologyC
       pointByNetworkId.set(network.id, network.point!)
     })
 
+  const endpointPointsByNetworkId = new Map<string, GeoPoint[]>()
+  const ixRouterPointsByNetworkId = new Map<string, GeoPoint[]>()
+  containers.forEach((container) => {
+    container.networkIds.forEach((networkId) => {
+      if (pointByNetworkId.has(networkId)) return
+      const points = endpointPointsByNetworkId.get(networkId) ?? []
+      points.push(getContainerAnchorPoint(container, pointByNetworkId))
+      endpointPointsByNetworkId.set(networkId, points)
+      if (isIxContainer(container) && container.point) {
+        const ixPoints = ixRouterPointsByNetworkId.get(networkId) ?? []
+        ixPoints.push(container.point)
+        ixRouterPointsByNetworkId.set(networkId, ixPoints)
+      }
+    })
+  })
+
   networks
     .filter((network) => network.type === 'network' && !network.point)
     .forEach((network) => {
-      const endpointPoints = containers
-        .filter((container) => container.networkIds.includes(network.id))
-        .map((container) => getContainerAnchorPoint(container, pointByNetworkId))
+      const endpointPoints = endpointPointsByNetworkId.get(network.id) ?? []
       pointByNetworkId.set(network.id, averageGeoPoints(endpointPoints) ?? hashPoint(`network:${network.id}`))
     })
 
   networks
     .filter((network) => network.type === 'ix' && !network.point)
     .forEach((network) => {
-      const ixContainerPoints = containers
-        .filter((container) => isIxContainer(container) && container.networkIds.includes(network.id))
-        .map((container) => container.point)
-        .filter((point): point is GeoPoint => Boolean(point))
+      const ixContainerPoints = ixRouterPointsByNetworkId.get(network.id) ?? []
       const anchorPoint = averageGeoPoints(ixContainerPoints)
       if (anchorPoint) {
         pointByNetworkId.set(network.id, offsetPoint(anchorPoint, hashString(`ix-network:${network.id}`) % 12, IX_NETWORK_OFFSET_RADIUS))
@@ -420,11 +439,11 @@ function buildContainerNode(
   }
 }
 
-export function createEmulatorTopologyGraph(
+export async function createEmulatorTopologyGraph(
   rawContainers: EmulatorNode[],
   rawNetworks: EmulatorNetwork[],
   options: EmulatorTopologyGraphOptions,
-): { graph: GlobeGraph; stats: EmulatorTopologyStats; expandedParentIds: string[] } {
+): Promise<{ graph: GlobeGraph; stats: EmulatorTopologyStats; expandedParentIds: string[] }> {
   const networks = toTopologyNetworks(rawNetworks)
   const containers = toTopologyContainers(rawContainers)
   const keyword = options.keyword.trim()
@@ -437,11 +456,18 @@ export function createEmulatorTopologyGraph(
       .map((network) => network.id),
   )
   const networkPointById = resolveNetworkPoints(networks, containers)
-  const visibleContainers = containers
+  const allVisibleContainers = containers
     .filter((container) => containerVisible(container, options.visibleTypes))
     .filter((container) => matchesTopologyFilter(container, selectedAsns, selectedIxNetworkIds))
     .filter((container) => matchesKeyword(container, keyword))
-  const visibleContainerNetworkIds = new Set(visibleContainers.flatMap((container) => container.networkIds))
+  const visibleContainers: TopologyContainer[] = []
+  const batchSize = 2000
+  for (let index = 0; index < allVisibleContainers.length; index += batchSize) {
+    visibleContainers.push(...allVisibleContainers.slice(index, index + batchSize))
+    if (allVisibleContainers.length > 12000) await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  }
+  const visibleContainerNetworkIds = new Set<string>()
+  visibleContainers.forEach((container) => container.networkIds.forEach((id) => visibleContainerNetworkIds.add(id)))
   const networkNodes = networks
     .filter((network) => networkVisible(network, options.visibleTypes))
     .filter((network) => {
@@ -457,26 +483,53 @@ export function createEmulatorTopologyGraph(
   const visibleNodeIds = new Set([...networkNodes, ...containerNodes].map((node) => node.id))
   const edges: GlobeEdge[] = []
   const addedEdges = new Set<string>()
+  const endpointByNetwork = new Map<string, Set<string>>()
+  limitedContainers.forEach((container) => {
+    container.networkIds.forEach((networkId) => {
+      if (!visibleNodeIds.has(networkId)) return
+      const endpoints = endpointByNetwork.get(networkId) ?? new Set<string>()
+      endpoints.add(container.id)
+      endpointByNetwork.set(networkId, endpoints)
+    })
+  })
 
-  if (options.visibleTypes.network) {
-    limitedContainers.forEach((container) => {
-      container.networkIds.forEach((networkId) => {
-        if (!visibleNodeIds.has(networkId)) return
-        const key = `${container.id}:${networkId}`
-        if (addedEdges.has(key)) return
-        edges.push({
-          from: container.id,
-          to: networkId,
-          surfaceCurve: true,
-          keepLineColor: true,
-        })
-        addedEdges.add(key)
-      })
+  const collapsedNetworkIds = new Set<string>()
+  if (options.collapseTwoLinkNetworks) {
+    endpointByNetwork.forEach((endpoints, networkId) => {
+      const network = networkNodeById.get(networkId)
+      if (network?.kind === 'diamond' && endpoints.size === 2) {
+        collapsedNetworkIds.add(networkId)
+      }
     })
   }
 
+  if (options.visibleTypes.network) {
+    collapsedNetworkIds.forEach((networkId) => {
+      const endpoints = Array.from(endpointByNetwork.get(networkId)!)
+      const [from, to] = endpoints
+      if (!from || !to || from === to) return
+      edges.push({ from, to, surfaceCurve: true, keepLineColor: true })
+    })
+  }
+  // Keep links to visible IX nodes even when ordinary network nodes are hidden.
+  limitedContainers.forEach((container) => {
+    container.networkIds.forEach((networkId) => {
+      if (collapsedNetworkIds.has(networkId)) return
+      if (!visibleNodeIds.has(networkId)) return
+      const key = `${container.id}:${networkId}`
+      if (addedEdges.has(key)) return
+      edges.push({
+        from: container.id,
+        to: networkId,
+        surfaceCurve: true,
+        keepLineColor: true,
+      })
+      addedEdges.add(key)
+    })
+  })
+
   const graph = {
-    nodes: [...networkNodes, ...containerNodes],
+    nodes: [...networkNodes.filter((node) => !collapsedNetworkIds.has(node.id)), ...containerNodes],
     edges,
   }
 

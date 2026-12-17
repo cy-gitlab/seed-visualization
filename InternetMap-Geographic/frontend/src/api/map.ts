@@ -24,6 +24,12 @@ export interface ApiRespond<ResultType> {
     result: ResultType;
 }
 
+export type EmulatorRuntimeKind = 'docker' | 'kubernetes' | 'k8s'
+
+export const reqGetEmulatorRuntime = (): Promise<ApiRespond<{ kind: EmulatorRuntimeKind }>> => {
+    return request.get('/runtime')
+}
+
 export const reqGetContainersList = (params: {}): Promise<ApiRespond<any>> => {
     return request.get(
         URL.CONTAINER_URL,

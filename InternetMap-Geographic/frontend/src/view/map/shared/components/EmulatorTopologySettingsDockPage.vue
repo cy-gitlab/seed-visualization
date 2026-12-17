@@ -26,7 +26,17 @@
     </div>
 
     <section class="emulator-topology-3d-types">
-      <span>Node visibility</span>
+      <div class="emulator-topology-3d-types-heading">
+        <span>Node visibility</span>
+        <el-tooltip placement="top" effect="dark">
+          <template #content>
+            <div class="emulator-topology-3d-visibility-help">
+              When Network is unchecked, diamond-shaped network nodes and their links are hidden. IX nodes (stars) and their links remain visible. Turn Network back on to show the diamond nodes and their links again.
+            </div>
+          </template>
+          <el-icon class="emulator-topology-3d-help-icon"><QuestionFilled /></el-icon>
+        </el-tooltip>
+      </div>
       <div class="emulator-topology-3d-visibility-options">
         <el-checkbox v-model="ixVisible">IX</el-checkbox>
         <el-tooltip
@@ -42,6 +52,10 @@
         <el-checkbox v-model="hostVisible">Host</el-checkbox>
       </div>
     </section>
+
+    <el-checkbox v-model="collapseTwoLinkNetworks" class="emulator-topology-3d-label-toggle">
+      Collapse networks with exactly two links
+    </el-checkbox>
 
     <label class="emulator-topology-3d-field">
       <span>Node / link scale</span>
@@ -60,7 +74,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Search } from '@element-plus/icons-vue'
+import { QuestionFilled, Search } from '@element-plus/icons-vue'
 import type { TopologySearchSuggestion } from '@/view/map/shared/services/topologySearch'
 import type {
   EmulatorTopologyVisibleTypesModel,
@@ -73,6 +87,7 @@ defineProps<{
 
 const keyword = defineModel<string>('keyword', { required: true })
 const visibleTypes = defineModel<EmulatorTopologyVisibleTypesModel>('visibleTypes', { required: true })
+const collapseTwoLinkNetworks = defineModel<boolean>('collapseTwoLinkNetworks', { required: true })
 const nodeScale = defineModel<number>('nodeScale', { required: true })
 const showNodeLabels = defineModel<boolean>('showNodeLabels', { required: true })
 const showHoverDetails = defineModel<boolean>('showHoverDetails', { required: true })
@@ -179,6 +194,24 @@ const hostVisible = computed({
     font-size: 12px;
     font-weight: 700;
   }
+}
+
+.emulator-topology-3d-types-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.emulator-topology-3d-help-icon {
+  color: rgba(173, 203, 222, 0.82);
+  cursor: help;
+  font-size: 14px;
+}
+
+.emulator-topology-3d-visibility-help {
+  width: 230px;
+  white-space: normal;
+  line-height: 1.5;
 }
 
 .emulator-topology-3d-visibility-options {
