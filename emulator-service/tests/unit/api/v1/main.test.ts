@@ -127,7 +127,7 @@ describe('api v1 router', () => {
   it('returns parameter error when a container id has no unique match', async () => {
     dockerMock.listContainers.mockResolvedValue([containerFixture]);
 
-    const response = await request(app).get('/api/v1/container/missing').expect(200);
+    const response = await request(app).get('/api/v1/container').query({id: 'missing'}).expect(200);
 
     expect(response.body.ok).toBe(false);
     expect(response.body.result).toContain('no match or multiple match');
@@ -147,7 +147,7 @@ describe('api v1 router', () => {
     dockerMock.listContainers.mockResolvedValue([containerFixture]);
     isNetworkConnected.mockResolvedValue(true);
 
-    const response = await request(app).get('/api/v1/container/node-123/net').expect(200);
+    const response = await request(app).get('/api/v1/container/net').query({id: 'node-123'}).expect(200);
 
     expect(response.body).toEqual({ ok: true, result: true });
     expect(isNetworkConnected).toHaveBeenCalledWith(containerFixture.Id);
@@ -157,7 +157,8 @@ describe('api v1 router', () => {
     dockerMock.listContainers.mockResolvedValue([containerFixture]);
 
     const response = await request(app)
-      .post('/api/v1/container/node-123/net')
+      .post('/api/v1/container/net')
+      .query({id: 'node-123'})
       .send({ status: false })
       .expect(200);
 
@@ -169,7 +170,7 @@ describe('api v1 router', () => {
     hasSession.mockReturnValue(true);
     dockerMock.listContainers.mockResolvedValue([containerFixture]);
 
-    const response = await request(app).get('/api/v1/container/node-123').expect(200);
+    const response = await request(app).get('/api/v1/container').query({id: 'node-123'}).expect(200);
 
     expect(response.body.ok).toBe(true);
     expect(response.body.result.Id).toBe(containerFixture.Id);
@@ -183,7 +184,7 @@ describe('api v1 router', () => {
       { ...containerFixture, Id: 'node-1239999999', Names: ['/router-b'] },
     ]);
 
-    const response = await request(app).get('/api/v1/container/node-123/net').expect(200);
+    const response = await request(app).get('/api/v1/container/net').query({id: 'node-123'}).expect(200);
 
     expect(response.body.ok).toBe(false);
     expect(response.body.result).toContain('no match or multiple match');
@@ -194,7 +195,7 @@ describe('api v1 router', () => {
     dockerMock.listContainers.mockResolvedValue([containerFixture]);
     listBgpPeers.mockResolvedValue([{ peer: '10.0.0.1', state: 'Established' }]);
 
-    const response = await request(app).get('/api/v1/container/node-123/bgp').expect(200);
+    const response = await request(app).get('/api/v1/container/bgp').query({id: 'node-123'}).expect(200);
 
     expect(response.body).toEqual({
       ok: true,
@@ -207,7 +208,8 @@ describe('api v1 router', () => {
     dockerMock.listContainers.mockResolvedValue([containerFixture]);
 
     const response = await request(app)
-      .post('/api/v1/container/node-123/bgp/10.0.0.1')
+      .post('/api/v1/container/bgp')
+      .query({id: 'node-123', peer: '10.0.0.1'})
       .send({ status: false })
       .expect(200);
 
