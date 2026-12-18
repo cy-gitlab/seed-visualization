@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <aside
     class="emulator-topology-3d-dock"
     :class="{ 'is-collapsed': collapsed, 'is-large-graph': stats.renderedNodes >= 4000 || stats.renderedLinks >= 4000 }"
@@ -62,6 +62,8 @@
         v-model:node-scale="nodeScale"
         v-model:show-node-labels="showNodeLabels"
         v-model:show-hover-details="showHoverDetails"
+        v-model:clarity-lines="clarityLines"
+        v-model:geographic-routing="geographicRouting"
         :query-search-suggestions="querySearchSuggestions"
         @apply-search="$emit('applySearch')"
         @clear-search="$emit('clearSearch')"
@@ -196,6 +198,8 @@ const collapseTwoLinkNetworks = defineModel<boolean>('collapseTwoLinkNetworks', 
 const nodeScale = defineModel<number>('nodeScale', { required: true })
 const showNodeLabels = defineModel<boolean>('showNodeLabels', { required: true })
 const showHoverDetails = defineModel<boolean>('showHoverDetails', { required: true })
+const clarityLines = defineModel<boolean>('clarityLines', { required: true })
+const geographicRouting = defineModel<boolean>('geographicRouting', { required: true })
 const showAsDetails = defineModel<boolean>('showAsDetails', { required: true })
 const trafficFilterInput = defineModel<string>('trafficFilterInput', { required: true })
 const trafficPlaybackTimingMode = defineModel<'interval' | 'timeline'>('trafficPlaybackTimingMode', { required: true })

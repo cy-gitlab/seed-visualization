@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <section class="emulator-topology-3d-dock-page emulator-topology-3d-settings-page">
     <div class="emulator-topology-3d-search">
       <el-autocomplete
@@ -31,7 +31,7 @@
         <el-tooltip placement="top" effect="dark">
           <template #content>
             <div class="emulator-topology-3d-visibility-help">
-              When Network is unchecked, diamond-shaped network nodes and their links are hidden. IX nodes (stars) and their links remain visible. Turn Network back on to show the diamond nodes and their links again.
+              When Network is unchecked, diamond-shaped network nodes and all links are hidden, except direct links between an IX node (star) and its associated Host node. Turn Network back on to show the other links again.
             </div>
           </template>
           <el-icon class="emulator-topology-3d-help-icon"><QuestionFilled /></el-icon>
@@ -69,6 +69,30 @@
     <el-checkbox v-model="showHoverDetails" class="emulator-topology-3d-label-toggle">
       Hover details
     </el-checkbox>
+
+    <section class="emulator-topology-3d-line-settings">
+      <div class="emulator-topology-3d-types-heading">
+        <span>Link rendering</span>
+        <el-tooltip placement="top" effect="dark">
+          <template #content>
+            <div class="emulator-topology-3d-visibility-help">
+              Clear lines use the TopoHub-inspired thin, deduplicated route style. Geographic routing follows the embedded coastline mask for long same-region links and uses the configured international corridors for cross-continent links. These are visual routes, not verified physical cable paths.
+            </div>
+          </template>
+          <el-icon class="emulator-topology-3d-help-icon"><QuestionFilled /></el-icon>
+        </el-tooltip>
+      </div>
+      <el-checkbox v-model="clarityLines" class="emulator-topology-3d-label-toggle">
+        Clear lines (TopoHub style)
+      </el-checkbox>
+      <el-checkbox
+        v-model="geographicRouting"
+        class="emulator-topology-3d-label-toggle"
+        :disabled="!clarityLines"
+      >
+        Geographic routing (coastlines + international corridors)
+      </el-checkbox>
+    </section>
   </section>
 </template>
 
@@ -91,6 +115,8 @@ const collapseTwoLinkNetworks = defineModel<boolean>('collapseTwoLinkNetworks', 
 const nodeScale = defineModel<number>('nodeScale', { required: true })
 const showNodeLabels = defineModel<boolean>('showNodeLabels', { required: true })
 const showHoverDetails = defineModel<boolean>('showHoverDetails', { required: true })
+const clarityLines = defineModel<boolean>('clarityLines', { required: true })
+const geographicRouting = defineModel<boolean>('geographicRouting', { required: true })
 
 defineEmits<{
   applySearch: []
@@ -135,6 +161,13 @@ const hostVisible = computed({
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+.emulator-topology-3d-line-settings {
+  display: grid;
+  gap: 7px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(116, 204, 255, 0.12);
 }
 
 .emulator-topology-3d-search {

@@ -55,12 +55,27 @@ jest.mock('../../../../src/utils/plugin-manager', () => ({
 jest.mock('dockerode', () => jest.fn(() => dockerMock));
 
 function createTestApp() {
+  // These API tests use the Docker mock below. Force that backend before main
+  // is imported so a CI machine's RUNTIME_BACKEND setting cannot initialize
+  // the Kubernetes client during test setup.
+  const originalRuntimeBackend = process.env.RUNTIME_BACKEND
+  process.env.RUNTIME_BACKEND = 'docker'
   const app = express();
   const wsInstance = expressWs(app);
-  const {
-    default: apiV1Router,
-    registerWebSocketRoutes,
-  } = require('../../../../src/api/v1/main');
+  let apiV1Router: typeof import('../../../../src/api/v1/main').default
+  let registerWebSocketRoutes: typeof import('../../../../src/api/v1/main').registerWebSocketRoutes
+  try {
+    ({
+      default: apiV1Router,
+      registerWebSocketRoutes,
+    } = require('../../../../src/api/v1/main'))
+  } finally {
+    if (originalRuntimeBackend === undefined) {
+      delete process.env.RUNTIME_BACKEND
+    } else {
+      process.env.RUNTIME_BACKEND = originalRuntimeBackend
+    }
+  }
   wsInstance.applyTo(apiV1Router);
   registerWebSocketRoutes();
   app.use('/api/v1', apiV1Router);

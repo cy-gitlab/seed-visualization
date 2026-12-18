@@ -319,9 +319,10 @@ function matchesTopologyFilter(
   selectedAsns: Set<string>,
   selectedIxNetworkIds: Set<string>,
 ) {
-  if (selectedAsns.size === 0 && selectedIxNetworkIds.size === 0) return true
-  if (selectedAsns.has(container.asn)) return true
-  return container.networkIds.some((networkId) => selectedIxNetworkIds.has(networkId))
+  const matchesAs = selectedAsns.size === 0 || selectedAsns.has(container.asn)
+  const matchesIx = selectedIxNetworkIds.size === 0
+    || container.networkIds.some((networkId) => selectedIxNetworkIds.has(networkId))
+  return matchesAs && matchesIx
 }
 
 function buildNetworkNode(network: TopologyNetwork, point: GeoPoint): GlobeNode {
@@ -471,15 +472,31 @@ export async function createEmulatorTopologyGraph(
   const networkNodes = networks
     .filter((network) => networkVisible(network, options.visibleTypes))
     .filter((network) => {
+      if (selectedAsns.size > 0 && selectedIxNames.size > 0) {
+        // With both filters active, only keep networks that belong to the
+        // AS/IX intersection. This also prevents a selected but unrelated IX
+        // from appearing as an isolated node.
+        return visibleContainerNetworkIds.has(network.id)
+          && (network.type !== 'ix' || selectedIxNetworkIds.has(network.id))
+      }
       if (selectedIxNames.size > 0 && network.type === 'ix') return selectedIxNetworkIds.has(network.id)
       if (selectedAsns.size > 0 || selectedIxNames.size > 0) return visibleContainerNetworkIds.has(network.id) || selectedIxNetworkIds.has(network.id)
       return true
     })
     .map((network) => buildNetworkNode(network, networkPointById.get(network.id) ?? hashPoint(`network:${network.id}`)))
+  // Keep the positioning anchors independent of the Network visibility toggle.
+  // Otherwise hiding ordinary networks changes each container's selected
+  // parent anchor and can move nodes that rely on generated coordinates.
+  const positioningNetworkNodeById = new Map(
+    networks.map((network) => [
+      network.id,
+      buildNetworkNode(network, networkPointById.get(network.id) ?? hashPoint(`network:${network.id}`)),
+    ]),
+  )
   const networkNodeById = new Map(networkNodes.map((node) => [node.id, node]))
   const limitedContainers = visibleContainers
   const placedCountByParent = new Map<string, number>()
-  const containerNodes = limitedContainers.map((container) => buildContainerNode(container, networkNodeById, placedCountByParent))
+  const containerNodes = limitedContainers.map((container) => buildContainerNode(container, positioningNetworkNodeById, placedCountByParent))
   const visibleNodeIds = new Set([...networkNodes, ...containerNodes].map((node) => node.id))
   const edges: GlobeEdge[] = []
   const addedEdges = new Set<string>()
@@ -516,6 +533,10 @@ export async function createEmulatorTopologyGraph(
     container.networkIds.forEach((networkId) => {
       if (collapsedNetworkIds.has(networkId)) return
       if (!visibleNodeIds.has(networkId)) return
+      const network = networkNodeById.get(networkId)
+      // With ordinary Network nodes hidden, retain only direct IX-to-Host
+      // links. Router-to-IX links and every other link should disappear.
+      if (!options.visibleTypes.network && (network?.topologyType !== 'ix' || container.type !== 'host')) return
       const key = `${container.id}:${networkId}`
       if (addedEdges.has(key)) return
       edges.push({
